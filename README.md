@@ -116,15 +116,12 @@ package. Go PURL subpaths become module-path suffixes for identity comparison.
 Multiple installed versions and distinct SPDX copies are retained.
 
 ```bash
-uv run package-delta packages --old A.json --new B.json
-uv run package-delta packages --old A.json --new B.json --format markdown
-uv run package-delta security --old A.json --new B.json \
-  --old-findings A-glsa.json --new-findings B-glsa.json
-uv run package-delta security --old A.json --new B.json \
-  --old-findings A-glsa.json --new-findings B-glsa.json --format markdown
-uv run package-delta notes --old A.json --new B.json \
-  --old-findings A-glsa.json --new-findings B-glsa.json -o notes.md
+package-delta packages --old A.json --new B.json
 ```
+
+`package-delta --help` lists the commands. Each command's `--help` contains
+the full usage, input requirements and runnable examples, including multiple
+findings files and release-directory comparisons.
 
 JSON goes to stdout unless `-o` is given. Invalid inputs exit nonzero before
 writing output. Package changes use [Portage](https://github.com/gentoo/portage)'s
@@ -143,11 +140,6 @@ optionally followed by `::repository`) and directories containing
 `<component>_packages.txt` and/or `<component>_sbom.json`. Portage parses the
 package atoms; repeated entries are deduplicated and multiple installed versions
 are retained. Invalid lines fail with their file and line number.
-
-```bash
-uv run package-delta packages --old ./4757.2.4-amd64 --new ./4865.1.0-amd64 \
-  --old-release 4757.2.4 --new-release 4865.1.0 --format changelog
-```
 
 Without release overrides, directories use their directory names and standalone
 text files use their filename stems. Two standalone files use `--component`;
