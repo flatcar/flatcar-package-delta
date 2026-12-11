@@ -47,8 +47,8 @@ dependencies; `uv run package-delta --help` lists its commands.
 
 ### Standalone CLI with pipx
 
-[pipx](https://pipx.pypa.io/stable/installation/) installs the CLI and its
-dependencies in an isolated environment, without cloning this repository:
+Install [pipx](https://pipx.pypa.io/stable/how-to/install-pipx.html), then install
+the CLI and its dependencies in an isolated environment:
 
 ```bash
 pipx install --python python3 "git+https://github.com/flatcar/flatcar-package-delta.git"
@@ -56,16 +56,45 @@ pipx ensurepath
 ```
 
 Requires Git and a `python3` interpreter meeting the requirements above.
-If `pipx ensurepath` changes `PATH`, open a new terminal. Then invoke
-`package-delta --help` or any command directly, without `uv run` or activating
-an environment.
+If `ensurepath` changes `PATH`, open a new terminal before checking the
+installation:
 
-The URL above follows the default branch. Append `@<tag-or-commit>` to pin a
-published release or commit. To update an unpinned installation:
+```bash
+pipx list
+package-delta --help
+```
+
+No checkout, uv or environment activation is needed. The installed package is
+`flatcar-package-delta`; its executable is `package-delta`. Use the package
+name for pipx management commands, and each command's `--help` for full usage.
+
+The Git URL follows the default branch. Append `@<tag>` to select a release,
+or `@<full-commit-SHA>` to pin the exact source. Upgrades and reinstalls reuse
+the recorded URL.
+
+#### Upgrade or reinstall
+
+Upgrade from the source used during installation:
 
 ```bash
 pipx upgrade flatcar-package-delta
 ```
+
+If Git code changed without a package version bump, or the environment needs
+repair, rebuild it from the recorded installation source:
+
+```bash
+pipx reinstall --python python3 flatcar-package-delta
+```
+
+#### Uninstall
+
+```bash
+pipx uninstall flatcar-package-delta
+```
+
+This removes the isolated environment and command, not your input files or
+generated reports. `pipx list` shows the remaining installed tools.
 
 ### Using it in GitHub Actions
 
