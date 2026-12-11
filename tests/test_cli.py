@@ -1,7 +1,11 @@
+import inspect
 import json
+import re
+import shlex
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 
 from flatcar_package_delta.cli import main
@@ -115,6 +119,44 @@ def test_no_implicit_latest_release_or_network_source() -> None:
     assert runner.invoke(main, ["packages"]).exit_code == 2
     assert runner.invoke(main, ["--version"]).exit_code == 0
     assert runner.invoke(main, ["security", "--help"]).exit_code == 0
+
+
+@pytest.mark.parametrize("command", ["packages", "security", "notes"])
+def test_help_examples_run_and_options_remain_readable(
+    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for side, version, status in (("old", "1", "affected"), ("new", "2", "fixed")):
+        inv = inventory(side, version)
+        Path(f"{side}.json").write_text(json.dumps(inv.model_dump(mode="json")))
+        directory = Path(side)
+        directory.mkdir()
+        (directory / "image_packages.txt").write_text(f"sys-apps/example-{version}\n")
+        for source in ("glsa", "osv"):
+            Path(f"{side}-{source}.json").write_text(
+                json.dumps(source_document(inv, status, source=source))
+            )
+
+    cli_command = main.commands[command]
+    examples = re.findall(
+        r"```sh\n(.*?)\n```", inspect.cleandoc(cli_command.help or ""), re.DOTALL
+    )
+    assert examples, "Command help must include runnable examples"
+    runner = CliRunner()
+    for example in examples:
+        executable, *arguments = shlex.split(example.replace("\\\n", ""))
+        assert executable == "package-delta"
+        result = runner.invoke(main, arguments)
+        assert result.exit_code == 0, result.output
+        if command == "packages" and "--format" not in arguments:
+            assert json.loads(result.stdout)["summary"] == {"updated": 1}
+
+    help_result = runner.invoke(main, [command, "--help"], terminal_width=80)
+    assert help_result.exit_code == 0, help_result.output
+    assert "```" not in help_result.output
+    for parameter in cli_command.params:
+        for option in parameter.opts:
+            assert option in help_result.output
 
 
 def test_package_directory_cli_groups_changelog_and_marks_downgrades(
