@@ -80,10 +80,10 @@ pipx upgrade flatcar-package-delta
 ```
 
 If Git code changed without a package version bump, or the environment needs
-repair, rebuild it from the recorded installation source and options:
+repair, rebuild it from the recorded source with the same interpreter:
 
 ```bash
-pipx reinstall flatcar-package-delta
+pipx reinstall --python python3 flatcar-package-delta
 ```
 
 #### Uninstall
