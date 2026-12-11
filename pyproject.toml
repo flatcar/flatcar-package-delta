@@ -1,6 +1,6 @@
 [project]
 name = "flatcar-package-delta"
-version = "1.0.0"
+version = "1.0.1"
 description = "Offline package and security changelogs for explicit Flatcar releases"
 authors = [
     { name = "Jan Bronicki", email = "jan.bronicki.flatcar@gmail.com" }
