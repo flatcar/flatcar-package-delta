@@ -155,6 +155,29 @@ def test_json_inventory_does_not_require_a_filename_extension(
     assert load_pair((path,), (path,)) == ((expected,), (expected,))
 
 
+@pytest.mark.parametrize(
+    "encoding",
+    [
+        "utf-8-sig",
+        "utf-16",
+        "utf-16-be",
+        "utf-16-le",
+        "utf-32",
+        "utf-32-be",
+        "utf-32-le",
+    ],
+)
+def test_extensionless_json_preserves_supported_encodings(
+    tmp_path: Path, encoding: str
+) -> None:
+    path = tmp_path / "inventory"
+    expected = inventory("A")
+    path.write_bytes(
+        (" \n" + json.dumps(expected.model_dump(mode="json"))).encode(encoding)
+    )
+    assert load_pair((path,), (path,)) == ((expected,), (expected,))
+
+
 def test_rejects_empty_directories_duplicate_inputs_and_disjoint_scopes(
     tmp_path: Path,
 ) -> None:

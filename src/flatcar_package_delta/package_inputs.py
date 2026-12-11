@@ -1,5 +1,6 @@
 """Local package-list and SPDX inputs for package comparisons."""
 
+import json
 import logging
 from collections.abc import Iterable
 from pathlib import Path
@@ -118,7 +119,9 @@ def _is_json(path: Path) -> bool:
     with path.open("rb") as stream:
         for line in stream:
             if text := line.lstrip():
-                return text.startswith((b"{", b"\xef\xbb\xbf"))
+                return (
+                    text.startswith(b"{") or json.detect_encoding(text[:4]) != "utf-8"
+                )
     return False
 
 
