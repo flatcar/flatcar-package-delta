@@ -1,0 +1,36 @@
+name: Setup flatcar-package-delta
+description: Installs package-delta from this action revision and adds it to PATH.
+
+inputs:
+  python-version:
+    description: Python version used for the isolated tool environment.
+    default: "3.12"
+
+runs:
+  using: composite
+  steps:
+    - id: check-platform
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS" in
+          Linux|macOS) ;;
+          *) echo "::error::Unsupported runner OS: $RUNNER_OS. Portage requires POSIX."; exit 1 ;;
+        esac
+
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        enable-cache: false
+
+    - id: install
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        PYTHON_VERSION: ${{ inputs.python-version }}
+      run: |
+        set -euo pipefail
+        directory=$(mktemp -d "$RUNNER_TEMP/flatcar-package-delta.XXXXXX")
+        UV_TOOL_DIR="$directory/tools" UV_TOOL_BIN_DIR="$directory/bin" \
+          uv tool install --python "$PYTHON_VERSION" "$ACTION_PATH"
+        "$directory/bin/package-delta" --version
+        echo "$directory/bin" >> "$GITHUB_PATH"
