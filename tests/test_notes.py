@@ -1,3 +1,4 @@
+from flatcar_package_delta.inventory import Inventory
 from flatcar_package_delta.notes import package_changelog
 from flatcar_package_delta.packages import compare
 from tests.conftest import inventory
@@ -33,3 +34,30 @@ def test_changelog_retains_unknown_version_order_without_claiming_downgrade() ->
     assert "version order unknown" in text
     assert "DOWNGRADE" not in text
     assert package_changelog(()) == "No package changes.\n"
+
+
+def test_changelog_does_not_merge_different_package_identities() -> None:
+    def inv(release: str, version: str) -> Inventory:
+        return Inventory.model_validate(
+            {
+                "release": release,
+                "arch": "amd64",
+                "component": "image",
+                "packages": [
+                    f"pkg:golang/example@{version}",
+                    f"pkg:cargo/example@{version}",
+                    f"pkg:ebuild/sys-apps/foo@{version}?slot=0",
+                    f"pkg:ebuild/sys-apps/foo@{version}?slot=1",
+                ],
+            }
+        )
+
+    text = package_changelog(compare((inv("A", "1.0.0"),), (inv("B", "2.0.0"),)))
+    assert text.count("1.0.0 ==> 2.0.0") == 4
+    for identity in (
+        "pkg:golang/example",
+        "pkg:cargo/example",
+        "pkg:ebuild/sys-apps/foo?slot=0",
+        "pkg:ebuild/sys-apps/foo?slot=1",
+    ):
+        assert identity in text

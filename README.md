@@ -159,6 +159,7 @@ inventories retain their embedded scope.
 lists. Identical changes are grouped across components (`base`, `dev`, `SDK`,
 `sysext-*`, `oem-*`); downgrades carry an explicit warning. Packages inside added
 and removed components are always listed, not replaced by a component-only line.
+Colliding package names use PURLs to distinguish ecosystems and qualifiers.
 Multiple architectures have separate headings. `--format markdown` retains the
 more detailed per-scope draft.
 

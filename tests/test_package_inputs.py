@@ -63,6 +63,7 @@ def test_package_lists_use_portage_atoms_and_retain_all_versions(
         ">=sys-apps/foo-1",
         "sys-apps/foo-1:0",
         "sys-apps/foo-1[bar]",
+        "sys-apps/foo-1*",
         "bad",
     ],
 )

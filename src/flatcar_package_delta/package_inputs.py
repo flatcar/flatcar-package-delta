@@ -24,12 +24,12 @@ def load_pair(
     ignore_missing_components: bool = False,
 ) -> tuple[tuple[Inventory, ...], tuple[Inventory, ...]]:
     old, new = tuple(old), tuple(new)
-    mixed = any(path.is_dir() for path in (*old, *new))
-    before = _load_sources(old, old_release, arch, component, mixed)
-    after = _load_sources(new, new_release, arch, component, mixed)
+    named_files = any(path.is_dir() for path in (*old, *new))
+    before = _load_sources(old, old_release, arch, component, named_files)
+    after = _load_sources(new, new_release, arch, component, named_files)
     # Validate releases before filtering, so ignored scopes cannot hide bad inputs.
     for sources in (before, after):
-        inventory.index(files[next(iter(files))] for files in sources.values())
+        inventory.index(next(iter(files.values())) for files in sources.values())
     shared = before.keys() & after.keys()
     if ignore_missing_components:
         if not shared:
@@ -47,10 +47,12 @@ def load_pair(
             ", ".join(sorted(common)) if common else "only ebuilds",
         )
         for side in (before, after):
-            side[key] = (
-                {kind: value for kind, value in side[key].items() if kind in common}
-                if common
-                else {
+            if common:
+                side[key] = {
+                    kind: value for kind, value in side[key].items() if kind in common
+                }
+            else:
+                side[key] = {
                     kind: value.model_copy(
                         update={
                             "packages": tuple(
@@ -60,7 +62,6 @@ def load_pair(
                     )
                     for kind, value in side[key].items()
                 }
-            )
     return (
         tuple(_merge(files) for _, files in sorted(before.items())),
         tuple(_merge(files) for _, files in sorted(after.items())),
@@ -78,22 +79,18 @@ def _load_sources(
     for path in paths:
         directory = path.is_dir()
         files = (
-            sorted(
-                child
-                for child in path.iterdir()
-                if child.name.endswith(("_packages.txt", "_sbom.json"))
-            )
+            sorted([*path.glob("*_packages.txt"), *path.glob("*_sbom.json")])
             if directory
             else [path]
         )
         if not files:
             raise DeltaError(f"{path}: no *_packages.txt or *_sbom.json files")
+        scope_release = release or (path.resolve().name if directory else None)
         for file in files:
             kind = "JSON" if file.suffix == ".json" else "package list"
             scope_component = (
-                component_name(file) if directory or named_files else component
+                _component_name(file) if directory or named_files else component
             )
-            scope_release = release or (path.resolve().name if directory else None)
             inv = (
                 inventory.load(
                     file, release=scope_release, arch=arch, component=scope_component
@@ -118,7 +115,7 @@ def _load_sources(
 def load_package_list(
     path: Path, *, release: str, arch: str, component: str
 ) -> Inventory:
-    packages: dict[tuple[str, str], Package] = {}
+    packages: dict[str, Package] = {}
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except UnicodeError as error:
@@ -129,7 +126,12 @@ def load_package_list(
             continue
         try:
             atom = Atom("=" + text)
-            if atom.slot is not None or atom.use is not None or atom.extended_syntax:
+            if (
+                atom.operator != "="
+                or atom.slot is not None
+                or atom.use is not None
+                or atom.extended_syntax
+            ):
                 raise InvalidAtom(text)
         except InvalidAtom as error:
             raise DeltaError(
@@ -140,7 +142,7 @@ def load_package_list(
             purl=str(PackageURL("ebuild", category, name, version=atom.version)),
             version=atom.version,
         )
-        packages[(package.identity, package.version)] = package
+        packages[package.purl] = package
     return Inventory(
         release=release,
         arch=arch,
@@ -162,7 +164,7 @@ def _merge(files: dict[str, Inventory]) -> Inventory:
     return primary.model_copy(update={"packages": tuple(packages)})
 
 
-def component_name(path: Path) -> str:
+def _component_name(path: Path) -> str:
     for suffix in ("_packages.txt", "_sbom.json"):
         if path.name.endswith(suffix):
             return path.name.removesuffix(suffix)
