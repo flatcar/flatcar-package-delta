@@ -68,8 +68,9 @@ No checkout, uv or environment activation is needed. The installed package is
 `flatcar-package-delta`; its executable is `package-delta`. Use the package
 name for pipx management commands, and each command's `--help` for full usage.
 
-The Git URL follows the default branch. Append `@<tag-or-commit>` to the URL
-to select a fixed revision; upgrades and reinstalls keep that revision.
+The Git URL follows the default branch. Append `@<tag>` to select a release,
+or `@<full-commit-SHA>` to pin the exact source. Upgrades and reinstalls reuse
+the recorded URL.
 
 #### Upgrade or reinstall
 
@@ -80,7 +81,7 @@ pipx upgrade flatcar-package-delta
 ```
 
 If Git code changed without a package version bump, or the environment needs
-repair, rebuild it from the recorded source with the same interpreter:
+repair, rebuild it from the recorded installation source:
 
 ```bash
 pipx reinstall --python python3 flatcar-package-delta
