@@ -8,10 +8,17 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-import click
+import rich_click as click
 from pydantic import ValidationError
 
-from flatcar_package_delta import findings, inventory, notes, packages, security
+from flatcar_package_delta import (
+    findings,
+    inventory,
+    notes,
+    package_inputs,
+    packages,
+    security,
+)
 from flatcar_package_delta.errors import DeltaError
 
 
@@ -21,14 +28,16 @@ def main() -> None:
     """Offline package and CVE deltas between explicit releases A and B."""
 
 
-def _options[**P, R](function: Callable[P, R]) -> Callable[P, R]:
+def _options[**P, R](
+    function: Callable[P, R], *, directories: bool = False
+) -> Callable[P, R]:
     for side in ("new", "old"):
         function = click.option(
             f"--{side}",
-            type=click.Path(exists=True, dir_okay=False, path_type=Path),
+            type=click.Path(exists=True, dir_okay=directories, path_type=Path),
             multiple=True,
             required=True,
-            help=f"{side.title()} SPDX or inventory JSON; repeat for more scopes.",
+            help=f"{side.title()} input; repeat for more scopes.",
         )(function)
         function = click.option(
             f"--{side}-release",
@@ -145,36 +154,67 @@ def _write(text: str, output: Path | None) -> None:
 
 
 @main.command("packages")
-@_options
+@functools.partial(_options, directories=True)
 @click.option(
-    "--format", "format_", type=click.Choice(["json", "markdown"]), default="json"
+    "--format",
+    "format_",
+    type=click.Choice(["json", "markdown", "changelog"]),
+    default="json",
+)
+@click.option(
+    "--ignore-missing-components",
+    is_flag=True,
+    help="Compare only components present on both sides.",
 )
 @_errors
-def packages_command(format_: str, **options: Any) -> None:
-    """Report added, removed, updated, downgraded and unorderable packages."""
-    old, new = _inventories(options)
-    changes = packages.compare(old, new)
-    text = (
-        notes.render(changes)
-        if format_ == "markdown"
-        else json.dumps(
-            _document(old, new, [c.model_dump(mode="json") for c in changes]),
-            indent=2,
-            ensure_ascii=False,
-        )
-        + "\n"
+def packages_command(
+    format_: str, ignore_missing_components: bool, **options: Any
+) -> None:
+    """Compare local package lists, SPDX/inventory JSON, or release directories.
+
+    Directories contain <component>_packages.txt and/or <component>_sbom.json.
+    Changelog output groups identical package changes across components.
+    """
+    old, new = package_inputs.load_pair(
+        options["old"],
+        options["new"],
+        old_release=options["old_release"],
+        new_release=options["new_release"],
+        arch=options["arch"],
+        component=options["component"],
+        ignore_missing_components=ignore_missing_components,
     )
+    changes = packages.compare(old, new)
+    if format_ == "changelog":
+        text = notes.package_changelog(changes)
+    elif format_ == "markdown":
+        text = notes.render(changes)
+    else:
+        text = (
+            json.dumps(
+                _document(old, new, [c.model_dump(mode="json") for c in changes]),
+                indent=2,
+                ensure_ascii=False,
+            )
+            + "\n"
+        )
     _write(text, options["output"])
 
 
 @main.command("security")
 @_options
 @_security_options
+@click.option(
+    "--format", "format_", type=click.Choice(["json", "markdown"]), default="json"
+)
 @_errors
-def security_command(**options: Any) -> None:
+def security_command(format_: str, **options: Any) -> None:
     """Compare explicit source verdicts; missing verdicts require review."""
     old, new = _inventories(options)
     result = _security(old, new, options)
+    if format_ == "markdown":
+        _write(notes.render((), result), options["output"])
+        return
     document = _document(
         old,
         new,

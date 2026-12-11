@@ -26,6 +26,8 @@
 **Draft implementation of the [pipeline proposal](https://github.com/flatcar/vex-automation/pull/30).**
 Input/output formats remain provisional until `security-schemas` exists.
 Commands use local inputs and make no network requests.
+The CLI uses [rich-click](https://github.com/ewels/rich-click) for Rich-rendered
+help and diagnostics; exported JSON and Markdown remain plain text.
 
 `package-delta packages | security | notes` compares explicit releases A and B.
 `packages` reports installed package changes. `security` compares scanner verdicts
@@ -118,6 +120,8 @@ uv run package-delta packages --old A.json --new B.json
 uv run package-delta packages --old A.json --new B.json --format markdown
 uv run package-delta security --old A.json --new B.json \
   --old-findings A-glsa.json --new-findings B-glsa.json
+uv run package-delta security --old A.json --new B.json \
+  --old-findings A-glsa.json --new-findings B-glsa.json --format markdown
 uv run package-delta notes --old A.json --new B.json \
   --old-findings A-glsa.json --new-findings B-glsa.json -o notes.md
 ```
@@ -131,6 +135,45 @@ never guessed to be upgrades or downgrades. All installed versions are listed;
 `downgraded` means the highest installed version went down, matching the existing
 VEX package-diff convention. Go language-only versions (`go1.21` and later)
 are unorderable here because their prerelease ordering differs from PEP 440.
+
+### Package lists and release directories
+
+`packages` also accepts `qlist -Iv` text files (`category/package-version`,
+optionally followed by `::repository`) and directories containing
+`<component>_packages.txt` and/or `<component>_sbom.json`. Portage parses the
+package atoms; repeated entries are deduplicated and multiple installed versions
+are retained. Invalid lines fail with their file and line number.
+
+```bash
+uv run package-delta packages --old ./4757.2.4-amd64 --new ./4865.1.0-amd64 \
+  --old-release 4757.2.4 --new-release 4865.1.0 --format changelog
+```
+
+Without release overrides, directories use their directory names and standalone
+text files use their filename stems. Two standalone files use `--component`;
+against a directory, a file's name determines its component. Directory component
+names come from the filename prefix. The architecture is supplied by `--arch`;
+inventories retain their embedded scope.
+
+`--format changelog` writes package-helpers-style `removed`, `added` and `updated`
+lists. Identical changes are grouped across components (`base`, `dev`, `SDK`,
+`sysext-*`, `oem-*`); downgrades carry an explicit warning. Packages inside added
+and removed components are always listed, not replaced by a component-only line.
+Colliding package names use PURLs to distinguish ecosystems and qualifiers.
+Multiple architectures have separate headings. `--format markdown` retains the
+more detailed per-scope draft.
+
+For a component with both file kinds, packages are merged without duplicating
+ebuild versions already represented by the SBOM. If the two releases provide
+different kinds, only shared kinds are compared, with a warning. Without a shared
+kind, only ebuilds are compared; package lists cannot establish whether a compiled
+Go or Cargo module was added or removed. All discovered inputs are validated.
+
+`--ignore-missing-components` compares only scopes present on both sides, useful
+for comparing architecture-specific release directories. It fails if no scopes
+overlap. It does not filter packages missing inside a shared component.
+Security and combined notes still require SPDX/inventory JSON plus scanner
+findings, not package-list directories or VEX documents.
 
 ## Findings
 
