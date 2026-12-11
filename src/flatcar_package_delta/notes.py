@@ -56,6 +56,59 @@ def render(changes: Iterable[Change], security: Result | None = None) -> str:
     return "\n".join(output) if output else "No package changes.\n"
 
 
+def package_changelog(changes: Iterable[Change]) -> str:
+    """Group identical changes across components, separately per architecture."""
+    grouped: dict[str, dict[str, dict[str, set[str]]]] = {}
+    for change in changes:
+        section = change.kind if change.kind in ("added", "removed") else "updated"
+        line = _plain(change.package)
+        if change.kind == "added":
+            line += " " + ", ".join(_plain(v) for v in change.new)
+        elif change.kind != "removed":
+            line += (
+                " "
+                + ", ".join(_plain(v) for v in change.old)
+                + " ==> "
+                + ", ".join(_plain(v) for v in change.new)
+            )
+            if change.kind == "downgraded":
+                line += " ( DOWNGRADE !!! )"
+            elif change.kind == "changed":
+                line += " (version order unknown)"
+        sections = grouped.setdefault(change.arch, {})
+        sections.setdefault(section, {}).setdefault(line, set()).add(
+            _short_component(change.component)
+        )
+    output: list[str] = []
+    for arch, sections in sorted(grouped.items()):
+        if len(grouped) > 1:
+            output.extend((f"### {_code(arch)}", ""))
+        for section in ("removed", "added", "updated"):
+            if section not in sections:
+                continue
+            output.append(f"* {section}")
+            for line, components in sorted(sections[section].items()):
+                output.append(f"  * {line} ({','.join(sorted(components))})")
+    return "\n".join(output) + "\n" if output else "No package changes.\n"
+
+
+def _short_component(component: str) -> str:
+    names = {
+        "flatcar_production_image": "base",
+        "flatcar_developer_container": "dev",
+        "flatcar_sdk": "SDK",
+    }
+    if component.startswith("flatcar_sdk_"):
+        return _plain(component.removeprefix("flatcar_sdk_") + "-usr")
+    if component.startswith("flatcar-"):
+        return _plain("sysext-" + component.removeprefix("flatcar-"))
+    return _plain(names.get(component, component))
+
+
+def _plain(text: str) -> str:
+    return html.escape(text).replace("\n", "&#10;").replace("\r", "&#13;")
+
+
 def _code(text: str) -> str:
     return (
         "<code>"

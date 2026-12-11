@@ -104,7 +104,10 @@ def test_invalid_input_is_a_diagnostic_not_a_traceback(
     result = CliRunner().invoke(
         main, ["packages", "--old", str(path), "--new", str(path)]
     )
-    assert result.exit_code == 1 and "Error:" in result.output
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "Error" in result.stderr and "validation errors" in result.stderr
+    assert "Traceback" not in result.stderr
 
 
 def test_no_implicit_latest_release_or_network_source() -> None:
@@ -112,3 +115,46 @@ def test_no_implicit_latest_release_or_network_source() -> None:
     assert runner.invoke(main, ["packages"]).exit_code == 2
     assert runner.invoke(main, ["--version"]).exit_code == 0
     assert runner.invoke(main, ["security", "--help"]).exit_code == 0
+
+
+def test_package_directory_cli_groups_changelog_and_marks_downgrades(
+    tmp_path: Path,
+) -> None:
+    old, new = tmp_path / "A", tmp_path / "B"
+    for directory, version in ((old, "2.0"), (new, "1.0_rc1")):
+        directory.mkdir()
+        for component in ("flatcar_production_image", "flatcar_developer_container"):
+            (directory / f"{component}_packages.txt").write_text(
+                f"sys-apps/example-{version}::gentoo\n"
+            )
+    args = ["packages", "--old", str(old), "--new", str(new)]
+    result = CliRunner().invoke(main, [*args, "--format", "changelog"])
+    assert result.exit_code == 0, result.output
+    assert result.output == (
+        "* updated\n  * sys-apps/example 2.0 ==> 1.0_rc1 ( DOWNGRADE !!! ) (base,dev)\n"
+    )
+    result = CliRunner().invoke(main, args)
+    assert result.exit_code == 0, result.output
+    document = json.loads(result.output)
+    assert "\x1b" not in result.stdout and not result.stderr
+    assert document["old"][0]["release"] == "A"
+    assert document["new"][0]["release"] == "B"
+    assert document["summary"] == {"downgraded": 2}
+
+
+def test_security_markdown_contains_only_confirmed_fixes(
+    write_json: Callable[..., Path],
+) -> None:
+    a, b = inventory("A"), inventory("B", "2")
+    args = ["security", "--format", "markdown"]
+    for side, inv, verdict in (("old", a, "affected"), ("new", b, "fixed")):
+        args += [
+            f"--{side}",
+            str(write_json(f"{side}.json", inv.model_dump(mode="json"))),
+            f"--{side}-findings",
+            str(write_json(f"{side}-f.json", source_document(inv, verdict))),
+        ]
+    result = CliRunner().invoke(main, args)
+    assert result.exit_code == 0, result.output
+    assert "Security fixes" in result.output and "CVE-2026-1234" in result.output
+    assert "#### Packages" not in result.output

@@ -18,13 +18,13 @@ classifiers = [
 
 license = "Apache-2.0"
 dependencies = [
-    "click>=8.2",
     "packaging>=25",
     "packageurl-python>=0.17",
     "portage>=3.0.84",
     "pydantic>=2.12",
     "semantic-version>=2.10",
     "spdx-tools>=0.8.4,<0.9",
+    "rich-click>=1.9.9",
 ]
 
 [project.scripts]
