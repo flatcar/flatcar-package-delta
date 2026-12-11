@@ -87,7 +87,7 @@ def _load_sources(
             raise DeltaError(f"{path}: no *_packages.txt or *_sbom.json files")
         scope_release = release or (path.resolve().name if directory else None)
         for file in files:
-            kind = "JSON" if file.suffix == ".json" else "package list"
+            kind = "JSON" if _is_json(file) else "package list"
             scope_component = (
                 _component_name(file) if directory or named_files else component
             )
@@ -112,6 +112,16 @@ def _load_sources(
     return sources
 
 
+def _is_json(path: Path) -> bool:
+    if path.suffix.lower() == ".json":
+        return True
+    with path.open("rb") as stream:
+        for line in stream:
+            if text := line.lstrip():
+                return text.startswith((b"{", b"\xef\xbb\xbf"))
+    return False
+
+
 def load_package_list(
     path: Path, *, release: str, arch: str, component: str
 ) -> Inventory:
@@ -126,12 +136,7 @@ def load_package_list(
             continue
         try:
             atom = Atom("=" + text)
-            if (
-                atom.operator != "="
-                or atom.slot is not None
-                or atom.use is not None
-                or atom.extended_syntax
-            ):
+            if atom.without_repo != "=" + atom.cpv:
                 raise InvalidAtom(text)
         except InvalidAtom as error:
             raise DeltaError(

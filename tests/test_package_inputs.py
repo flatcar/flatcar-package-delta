@@ -62,6 +62,8 @@ def test_package_lists_use_portage_atoms_and_retain_all_versions(
         "sys-apps/foo",
         ">=sys-apps/foo-1",
         "sys-apps/foo-1:0",
+        "sys-apps/foo-1:*",
+        "sys-apps/foo-1:=",
         "sys-apps/foo-1[bar]",
         "sys-apps/foo-1*",
         "bad",
@@ -141,6 +143,16 @@ def test_current_directory_uses_one_release_for_all_components(
     expected = load_pair((old,), (new,))
     monkeypatch.chdir(old)
     assert load_pair((Path("."),), (new,)) == expected
+
+
+@pytest.mark.parametrize("filename", ["inventory", "inventory.spdx", "inventory.JSON"])
+def test_json_inventory_does_not_require_a_filename_extension(
+    tmp_path: Path, filename: str
+) -> None:
+    path = tmp_path / filename
+    expected = inventory("A")
+    path.write_text(json.dumps(expected.model_dump(mode="json")))
+    assert load_pair((path,), (path,)) == ((expected,), (expected,))
 
 
 def test_rejects_empty_directories_duplicate_inputs_and_disjoint_scopes(
