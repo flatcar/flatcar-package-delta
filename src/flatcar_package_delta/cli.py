@@ -61,8 +61,10 @@ def _options[**P, R](
         else "SPDX SBOM or inventory JSON file"
     )
     file_types = "SPDX SBOMs and package lists" if directories else "SPDX SBOMs"
-    component_sources = (
-        "inventory JSON and directory filenames" if directories else "inventory JSON"
+    component_help = (
+        "Ignored for inventory JSON and when either side includes a directory."
+        if directories
+        else "Inventory JSON keeps its own component."
     )
     for side in ("new", "old"):
         release = "newer" if side == "new" else "older"
@@ -96,7 +98,7 @@ def _options[**P, R](
         panel="Input metadata",
         help=(
             f"Component for standalone {file_types}, e.g. image or oem-azure. "
-            f"Components from {component_sources} take precedence."
+            f"{component_help}"
         ),
     )(function)
     for panel in reversed(
@@ -262,6 +264,17 @@ def packages_command(
     Package lists contain Gentoo `category/package-version` entries, as
     produced by `qlist -Iv`. Standalone package-list files are also accepted.
     Directory names label the releases unless overridden.
+
+    ### Compare a file with a directory
+
+    ```sh
+    package-delta packages --old old/image_packages.txt --new new/
+    ```
+
+    If either side includes a directory, filenames set the component for all
+    non-inventory inputs and `--component` is ignored. File component names must
+    match across releases: `image_packages.txt` pairs with `image_sbom.json`
+    or `image_packages.txt`, but `old.txt` would be a different component.
 
     Packages inside added or removed components are included. Use
     `--ignore-missing-components` to compare only shared components instead.

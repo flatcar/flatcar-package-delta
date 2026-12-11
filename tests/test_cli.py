@@ -148,6 +148,8 @@ def test_help_examples_run_and_options_remain_readable(
         assert executable == "package-delta"
         result = runner.invoke(main, arguments)
         assert result.exit_code == 0, result.output
+        if command == "packages" and "--format" not in arguments:
+            assert json.loads(result.stdout)["summary"] == {"updated": 1}
 
     help_result = runner.invoke(main, [command, "--help"], terminal_width=80)
     assert help_result.exit_code == 0, help_result.output
