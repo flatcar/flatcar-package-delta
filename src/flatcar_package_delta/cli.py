@@ -17,6 +17,7 @@ from flatcar_package_delta import (
     notes,
     package_inputs,
     packages,
+    reviewed_fixes,
     security,
 )
 from flatcar_package_delta.errors import DeltaError
@@ -365,8 +366,16 @@ def security_command(format_: str, **options: Any) -> None:
 @main.command("notes", epilog=_FINDINGS_HELP)
 @_options
 @_security_options
+@click.option(
+    "--reviewed-fixes",
+    "review_paths",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    multiple=True,
+    panel="Scanner findings",
+    help="Reviewed fix JSON for an exact release pair and inventory scope. Repeat for more files.",
+)
 @_errors
-def notes_command(**options: Any) -> None:
+def notes_command(review_paths: tuple[Path, ...], **options: Any) -> None:
     r"""Draft a Markdown changelog with package changes and confirmed CVE fixes.
 
     Requires each release's SPDX SBOM/inventory JSON **and** scanner findings.
@@ -386,7 +395,12 @@ def notes_command(**options: Any) -> None:
     publishing; uncertain CVEs are counted for review, not listed as fixes.
     """
     old, new = _inventories(options)
+    result = _security(old, new, options)
     _write(
-        notes.render(packages.compare(old, new), _security(old, new, options)),
+        notes.render(
+            packages.compare(old, new),
+            result,
+            reviewed=reviewed_fixes.load(review_paths, old, new, result),
+        ),
         options["output"],
     )
