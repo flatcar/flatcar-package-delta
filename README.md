@@ -265,6 +265,34 @@ raw decision carries forward. That remains the VEX resolver's job. Raw
 The resolver-output envelope above is provisional, not an implemented external
 resolver integration.
 
+### Reviewed release-note fixes
+
+Use `notes --reviewed-fixes FILE` to include a maintainer-verified fix not
+confirmed by scanner output. This does not change `security` results.
+Review each advisory for the installed package and architecture; a Bugzilla
+alias or a dependency bundled in a binary is not sufficient evidence.
+
+```json
+{
+  "schema_version": "0.1.0",
+  "old_release": "A",
+  "release": "B",
+  "arch": "amd64",
+  "component": "image",
+  "fixes": [{
+    "id": "CVE-2026-1234",
+    "purl": "pkg:ebuild/sys-libs/zlib",
+    "old_version": "1.3.1",
+    "new_version": "1.3.2",
+    "evidence": "Reference to the reviewed fix and applicability evidence"
+  }]
+}
+```
+
+Both inventories must match the release, scope and exact version change. An
+additional installed version or an affected verdict for the new version
+rejects the review file. The tool checks the binding, not the evidence itself.
+
 ## Library
 
 `inventory.load` reads inputs, `packages.compare` returns package changes,

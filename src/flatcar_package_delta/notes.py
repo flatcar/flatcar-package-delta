@@ -5,10 +5,16 @@ from collections import defaultdict
 from collections.abc import Iterable
 
 from flatcar_package_delta.packages import Change
+from flatcar_package_delta.reviewed_fixes import Note
 from flatcar_package_delta.security import Result
 
 
-def render(changes: Iterable[Change], security: Result | None = None) -> str:
+def render(
+    changes: Iterable[Change],
+    security: Result | None = None,
+    *,
+    reviewed: Iterable[Note] = (),
+) -> str:
     sections: dict[tuple[str, str], list[str]] = defaultdict(list)
     for change in changes:
         name = _code(change.package)
@@ -38,6 +44,8 @@ def render(changes: Iterable[Change], security: Result | None = None) -> str:
             if entry.bucket != "fixed":
                 continue
             fixes[(entry.arch, entry.component, entry.package)].add(entry.id)
+        for arch, component, name, advisory in reviewed:
+            fixes[(arch, component, name)].add(advisory)
         output.extend(("## Security fixes", ""))
         for (arch, component, name), ids in sorted(fixes.items()):
             output.append(

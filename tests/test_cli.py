@@ -68,6 +68,76 @@ def test_security_and_notes_run_offline_with_existing_source_envelope(
     )
 
 
+@pytest.mark.parametrize(
+    ("arch", "new_version", "new_status", "error"),
+    [
+        ("amd64", "2", "under_investigation", ""),
+        ("x86", "2", "under_investigation", "does not match the release inventories"),
+        ("amd64", "3", "under_investigation", "does not match the installed versions"),
+        ("amd64", "2", "affected", "conflicts with an affected verdict"),
+    ],
+)
+def test_notes_publish_only_exact_reviewed_fixes(
+    write_json: Callable[..., Path],
+    arch: str,
+    new_version: str,
+    new_status: str,
+    error: str,
+) -> None:
+    args = ["notes"]
+    for side, inv in (("old", inventory("A", "1")), ("new", inventory("B", "2"))):
+        source = source_document(
+            inv,
+            "under_investigation",
+            source="bugzilla",
+            advisory_id="GENTOO-BUG-12345",
+            candidate=True,
+        )
+        evaluated = source_document(
+            inv,
+            new_status if side == "new" else "under_investigation",
+            aliases=["CVE-2026-4567"],
+        )
+        args += [
+            f"--{side}",
+            str(write_json(f"{side}.json", inv.model_dump(mode="json"))),
+            f"--{side}-findings",
+            str(write_json(f"{side}-findings.json", source)),
+            f"--{side}-findings",
+            str(write_json(f"{side}-evaluated.json", evaluated)),
+        ]
+    review = write_json(
+        "review.json",
+        {
+            "schema_version": "0.1.0",
+            "old_release": "A",
+            "release": "B",
+            "arch": arch,
+            "component": "image",
+            "fixes": [
+                {
+                    "id": "CVE-2026-4567",
+                    "purl": "pkg:ebuild/sys-apps/example",
+                    "old_version": "1",
+                    "new_version": new_version,
+                    "evidence": "Maintainer verified the upstream fix on amd64.",
+                },
+            ],
+        },
+    )
+    result = CliRunner().invoke(
+        main, [*args, "--reviewed-fixes", str(review)], env={"COLUMNS": "240"}
+    )
+    if error:
+        assert result.exit_code == 1
+        assert error in result.output
+        assert "Security fixes" not in result.output
+    else:
+        assert result.exit_code == 0, result.output
+        assert "[CVE-2026-4567]" in result.output
+        assert "CVE-2026-1234" not in result.output
+
+
 def test_failed_comparison_preserves_existing_output(
     write_json: Callable[..., Path], tmp_path: Path
 ) -> None:
